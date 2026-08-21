@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Thread — stay close from far away</title>
+<meta name="description" content="A tiny private room for two. Draw together, send love notes, and watch the distance between you shrink.">
+<meta name="theme-color" content="#7A4E6B">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Thread">
+<link rel="manifest" id="manifest-link">
+<link rel="icon" id="favicon-link">
+<link rel="apple-touch-icon" id="apple-icon-link">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+
+<script>
+/* ---------- Build the manifest + icons as data URIs so the whole app is one file ---------- */
+(function () {
+  function heartSVG(bg1, bg2, heart) {
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">' +
+      '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
+      '<stop offset="0" stop-color="' + bg1 + '"/><stop offset="1" stop-color="' + bg2 + '"/></linearGradient></defs>' +
+      '<rect width="512" height="512" rx="112" fill="url(#g)"/>' +
+      '<path d="M256 388s-140-86-176-166c-23-51 4-108 58-122 38-10 76 8 96 42 20-34 58-52 96-42 54 14 81 71 58 122-36 80-132 166-132 166z" fill="' + heart + '"/>' +
+      '</svg>';
+  }
+  function svgToDataURI(svg) {
+    return 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg)));
+  }
+  var iconSVG = heartSVG('#FF9AA8', '#FFC98B', '#ffffff');
+  var iconURI = svgToDataURI(iconSVG);
+
+  var manifest = {
+    name: "Thread — Stay Close",
+    short_name: "Thread",
+    description: "A tiny private room for two, for staying close across any distance.",
+    start_url: ".",
+    scope: ".",
+    display: "standalone",
+    orientation: "portrait",
+    background_color: "#7A4E6B",
+    theme_color: "#7A4E6B",
+    icons: [
+      { src: iconURI, sizes: "192x192", type: "image/svg+xml", purpose: "any" },
+      { src: iconURI, sizes: "512x512", type: "image/svg+xml", purpose: "any" },
+      { src: iconURI, sizes: "512x512", type: "image/svg+xml", purpose: "maskable" }
+    ]
+  };
+
+  var manifestURI = 'data:application/manifest+json;base64,' + btoa(unescape(encodeURIComponent(JSON.stringify(manifest))));
+  document.getElementById('manifest-link').setAttribute('href', manifestURI);
+  document.getElementById('favicon-link').setAttribute('href', iconURI);
+  document.getElementById('apple-icon-link').setAttribute('href', iconURI);
+  window.__threadIconURI = iconURI;
+})();
+</script>
+
+<style>
+  :root{
+    --bg-1:#FFD9C0;
+    --bg-2:#FF9AA8;
+    --bg-3:#C9A6E8;
+    --ink:#3B2545;
+    --ink-soft:#6E5478;
+    --card:rgba(255,255,255,.38);
+    --card-border:rgba(255,255,255,.65);
+    --accent:#FF6F91;
+    --accent-2:#FFB07C;
+    --mint:#63C9A0;
+    --line:rgba(59,37,69,.14);
+    --shadow:0 12px 40px rgba(122,60,90,.18);
+    --radius:28px;
+  }
+
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ height:100%; overscroll-behavior-y:none; }
+  body{
+    margin:0;
+    min-height:100dvh;
+    font-family:'Inter',system-ui,sans-serif;
+    color:var(--ink);
+    background:
+      radial-gradient(120% 90% at 15% 0%, var(--bg-1) 0%, transparent 55%),
+      radial-gradient(120% 90% at 90% 10%, var(--bg-3) 0%, transparent 55%),
+      linear-gradient(160deg, var(--bg-1), var(--bg-2) 45%, var(--bg-3) 100%);
+    background-attachment:fixed;
+    overflow-x:hidden;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  h1,h2,h3,.display{ font-family:'Poppins',sans-serif; }
+
+  .app{
+    max-width:520px;
+    margin:0 auto;
+    padding:18px 16px calc(28px + env(safe-area-inset-bottom));
+    display:flex;
+    flex-direction:column;
+    gap:16px;
+    min-height:100dvh;
+  }
+
+  /* -------- fade in -------- */
+  .fade-in{ animation:fadeIn .5s ease both; }
+  @keyframes fadeIn{ from{opacity:0; transform:translateY(10px);} to{opacity:1; transform:translateY(0);} }
+
+  /* -------- glass card -------- */
+  .card{
+    background:var(--card);
+    border:1px solid var(--card-border);
+    border-radius:var(--radius);
+    backdrop-filter:blur(18px) saturate(160%);
+    -webkit-backdrop-filter:blur(18px) saturate(160%);
+    box-shadow:var(--shadow);
+    padding:18px;
+  }
+
+  /* -------- header + heartbeat thread (signature element) -------- */
+  header.card{ padding:16px 18px; }
+  .brand-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .brand{ display:flex; align-items:center; gap:10px; }
+  .brand-mark{
+    width:38px; height:38px; border-radius:14px;
+    background:linear-gradient(135deg, var(--accent), var(--accent-2));
+    display:flex; align-items:center; justify-content:center;
+    font-size:18px; box-shadow:0 6px 16px rgba(255,111,145,.4);
+    flex-shrink:0;
+  }
+  .brand-name{ font-weight:700; font-size:19px; letter-spacing:-.02em; }
+  .brand-sub{ font-size:11.5px; color:var(--ink-soft); margin-top:1px; }
+
+  .status-pill{
+    display:flex; align-items:center; gap:6px;
+    font-size:12.5px; font-weight:600;
+    padding:7px 12px; border-radius:999px;
+    background:rgba(255,255,255,.5);
+    border:1px solid var(--card-border);
+    white-space:nowrap;
+  }
+  .status-dot{ width:8px; height:8px; border-radius:50%; background:#c98; flex-shrink:0; }
+  .status-pill.on .status-dot{ background:var(--mint); box-shadow:0 0 0 0 rgba(99,201,160,.6); animation:pulseDot 1.6s infinite; }
+  .status-pill.off .status-dot{ background:#e08a8a; }
+  @keyframes pulseDot{ 0%{box-shadow:0 0 0 0 rgba(99,201,160,.55);} 70%{box-shadow:0 0 0 8px rgba(99,201,160,0);} 100%{box-shadow:0 0 0 0 rgba(99,201,160,0);} }
+
+  .thread-wrap{ margin-top:12px; }
+  .thread-wrap svg{ width:100%; height:34px; display:block; }
+  #threadPath{
+    fill:none; stroke:url(#threadGrad); stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round;
+    stroke-dasharray:6 7;
+    animation:threadFlow 1.8s linear infinite;
+  }
+  .status-pill.off ~ .thread-wrap #threadPath,
+  .thread-wrap.idle #threadPath{ animation-play-state:paused; opacity:.35; }
+  @keyframes threadFlow{ to{ stroke-dashoffset:-52; } }
+
+  /* -------- connect screen -------- */
+  .connect-screen{ display:flex; flex-direction:column; gap:16px; flex:1; justify-content:center; }
+  .hero-heart{ text-align:center; font-size:46px; filter:drop-shadow(0 8px 18px rgba(255,111,145,.35)); animation:softBeat 2.4s ease-in-out infinite; }
+  @keyframes softBeat{ 0%,100%{transform:scale(1);} 20%{transform:scale(1.12);} 35%{transform:scale(0.98);} 50%{transform:scale(1.06);} 70%{transform:scale(1);} }
+  .hero-title{ text-align:center; font-size:24px; font-weight:700; margin:6px 0 2px; letter-spacing:-.02em; }
+  .hero-sub{ text-align:center; font-size:13.5px; color:var(--ink-soft); margin:0 0 6px; line-height:1.5; }
+
+  .tabbar{ display:flex; background:rgba(255,255,255,.4); border-radius:16px; padding:4px; border:1px solid var(--card-border); }
+  .tabbar button{
+    flex:1; border:none; background:transparent; padding:10px; border-radius:12px;
+    font-family:'Inter',sans-serif; font-weight:600; font-size:14px; color:var(--ink-soft); cursor:pointer;
+    transition:.2s;
+  }
+  .tabbar button.active{ background:#fff; color:var(--ink); box-shadow:0 4px 12px rgba(122,60,90,.15); }
+
+  .field-label{ font-size:12px; font-weight:600; color:var(--ink-soft); margin:2px 2px 8px; text-transform:uppercase; letter-spacing:.06em; }
+
+  input[type="text"], textarea{
+    width:100%; border:1.5px solid var(--card-border); background:rgba(255,255,255,.55);
+    border-radius:16px; padding:14px 16px; font-family:'Inter',sans-serif; font-size:16px; color:var(--ink);
+    outline:none; transition:.2s;
+  }
+  input[type="text"]:focus, textarea:focus{ border-color:var(--accent); background:#fff; }
+  .code-input{ text-transform:uppercase; letter-spacing:.5em; text-align:center; font-family:'Poppins',sans-serif; font-weight:700; font-size:24px; padding:14px 10px 14px 16px; }
+
+  .btn{
+    border:none; cursor:pointer; font-family:'Inter',sans-serif; font-weight:700; font-size:15px;
+    padding:14px 18px; border-radius:18px; transition:transform .15s ease, box-shadow .15s ease, opacity .15s;
+    display:flex; align-items:center; justify-content:center; gap:8px;
+  }
+  .btn:active{ transform:scale(.96); }
+  .btn:disabled{ opacity:.5; cursor:not-allowed; }
+  .btn-primary{ background:linear-gradient(135deg, var(--accent), var(--accent-2)); color:#fff; box-shadow:0 10px 24px rgba(255,111,145,.4); }
+  .btn-ghost{ background:rgba(255,255,255,.55); color:var(--ink); border:1.5px solid var(--card-border); }
+  .btn-soft{ background:rgba(255,255,255,.5); color:var(--ink); }
+  .btn-block{ width:100%; }
+  .btn-sm{ padding:9px 14px; font-size:13px; border-radius:14px; }
+
+  .room-code-display{
+    text-align:center; font-family:'Poppins',sans-serif; font-weight:800; font-size:34px;
+    letter-spacing:.3em; padding:16px 0 6px; color:var(--ink);
+  }
+  .room-hint{ text-align:center; font-size:12.5px; color:var(--ink-soft); margin-bottom:10px; }
+  .row-gap{ display:flex; gap:10px; }
+  .row-gap > *{ flex:1; }
+
+  .hidden{ display:none !important; }
+
+  /* -------- main app -------- */
+  .section-title{ font-size:14px; font-weight:700; margin:0 0 12px; display:flex; align-items:center; gap:7px; }
+  .section-title .emoji{ font-size:15px; }
+
+  /* canvas card */
+  .swatches{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+  .swatch{
+    width:30px; height:30px; border-radius:50%; border:2px solid rgba(255,255,255,.8);
+    cursor:pointer; box-shadow:0 2px 6px rgba(0,0,0,.12); transition:transform .15s;
+    flex-shrink:0;
+  }
+  .swatch.active{ transform:scale(1.18); box-shadow:0 0 0 3px #fff, 0 0 0 5px var(--accent); }
+
+  .brush-row{ display:flex; align-items:center; gap:10px; margin-bottom:12px; }
+  .brush-row input[type="range"]{ flex:1; accent-color: var(--accent); }
+  .brush-dot-preview{ width:18px; height:18px; border-radius:50%; background:var(--ink); flex-shrink:0; }
+
+  .canvas-wrap{
+    position:relative; width:100%; aspect-ratio:1/1.05; border-radius:22px; overflow:hidden;
+    background:#fffdfa; border:1.5px solid var(--card-border); box-shadow:inset 0 0 0 1px rgba(255,255,255,.4);
+    touch-action:none;
+  }
+  #board{ width:100%; height:100%; display:block; touch-action:none; }
+  .canvas-tools{ display:flex; gap:10px; margin-top:12px; }
+  .canvas-tools .btn{ flex:1; }
+
+  /* love note */
+  .pinned-note{
+    background:linear-gradient(135deg, rgba(255,240,235,.85), rgba(255,225,235,.75));
+    border:1.5px dashed rgba(255,111,145,.45);
+    border-radius:18px; padding:14px 16px; margin-bottom:14px; position:relative;
+    min-height:56px; display:flex; align-items:center;
+  }
+  .pinned-note .pin{ position:absolute; top:-10px; left:16px; font-size:18px; }
+  .pinned-note p{ margin:0; font-size:14.5px; line-height:1.5; color:var(--ink); }
+  .pinned-note .meta{ font-size:11px; color:var(--ink-soft); margin-top:4px; display:block; }
+  .pinned-note.placeholder p{ color:var(--ink-soft); font-style:italic; }
+
+  /* distance card */
+  .distance-row{ display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .distance-value{ font-family:'Poppins',sans-serif; font-weight:800; font-size:28px; }
+  .distance-caption{ font-size:12.5px; color:var(--ink-soft); margin-top:2px; }
+  .toggle{
+    width:50px; height:29px; border-radius:999px; background:rgba(0,0,0,.15); position:relative; cursor:pointer; flex-shrink:0; transition:.25s;
+    border:none;
+  }
+  .toggle::after{
+    content:''; position:absolute; top:3px; left:3px; width:23px; height:23px; border-radius:50%;
+    background:#fff; box-shadow:0 2px 5px rgba(0,0,0,.25); transition:.25s;
+  }
+  .toggle.on{ background:var(--mint); }
+  .toggle.on::after{ left:24px; }
+
+  .notif-row{ display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .notif-copy{ font-size:13px; color:var(--ink-soft); max-width:70%; }
+
+  footer{ text-align:center; font-size:11.5px; color:var(--ink-soft); padding:6px 0 2px; }
+
+  /* toast */
+  .toast{
+    position:fixed; left:50%; bottom:calc(20px + env(safe-area-inset-bottom)); transform:translateX(-50%) translateY(20px);
+    background:rgba(59,37,69,.92); color:#fff; padding:11px 18px; border-radius:16px; font-size:13.5px; font-weight:600;
+    opacity:0; pointer-events:none; transition:.3s; z-index:50; box-shadow:0 10px 30px rgba(0,0,0,.25); max-width:88vw; text-align:center;
+  }
+  .toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+
+  ::selection{ background:rgba(255,111,145,.3); }
+
+  @media (prefers-reduced-motion:reduce){
+    *{ animation-duration:.001s !important; animation-iteration-count:1 !important; transition-duration:.001s !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ===================== HEADER ===================== -->
+  <header class="card fade-in">
+    <div class="brand-row">
+      <div class="brand">
+        <div class="brand-mark">🧵</div>
+        <div>
+          <div class="brand-name">Thread</div>
+          <div class="brand-sub" id="brandSub">not connected yet</div>
+        </div>
+      </div>
+      <div class="status-pill off" id="statusPill">
+        <span class="status-dot"></span>
+        <span id="statusText">Offline</span>
+      </div>
+    </div>
+    <div class="thread-wrap idle" id="threadWrap">
+      <svg viewBox="0 0 400 34" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="threadGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#FF6F91"/>
+            <stop offset="1" stop-color="#FFB07C"/>
+          </linearGradient>
+        </defs>
+        <path id="threadPath" d="M2,17 Q60,2 100,17 T200,17 T300,17 T398,17"/>
+      </svg>
+    </div>
+  </header>
+
+  <!-- ===================== CONNECT SCREEN ===================== -->
+  <div id="connectScreen" class="connect-screen fade-in">
+    <div class="hero-heart">💌</div>
+    <h1 class="hero-title">A little room, just for two</h1>
+    <p class="hero-sub">Create a room and send the code to your person — or type theirs in below to join.</p>
+
+    <div class="tabbar">
+      <button class="active" id="tabCreate" onclick="switchTab('create')">Create room</button>
+      <button id="tabJoin" onclick="switchTab('join')">Join room</button>
+    </div>
+
+    <div class="card" id="createPane">
+      <div class="field-label">Your room code</div>
+      <div class="room-code-display" id="myRoomCode">— — — —</div>
+      <div class="room-hint" id="createHint">Tap below to generate a code, then share it however you like.</div>
+      <div class="row-gap">
+        <button class="btn btn-ghost btn-block" id="genBtn" onclick="generateRoom()">✨ Generate code</button>
+        <button class="btn btn-soft btn-block hidden" id="copyBtn" onclick="copyRoomCode()">📋 Copy</button>
+      </div>
+    </div>
+
+    <div class="card hidden" id="joinPane">
+      <div class="field-label">Enter their room code</div>
+      <input type="text" id="joinInput" class="code-input" maxlength="4" placeholder="ABCD" inputmode="latin" autocapitalize="characters" autocomplete="off">
+      <button class="btn btn-primary btn-block" style="margin-top:12px" onclick="joinRoom()">💞 Connect</button>
+    </div>
+
+    <p class="room-hint" id="connectionMsg"></p>
+  </div>
+
+  <!-- ===================== MAIN APP ===================== -->
+  <div id="mainApp" class="hidden" style="display:flex; flex-direction:column; gap:16px;">
+
+    <!-- Drawing -->
+    <div class="card fade-in">
+      <h2 class="section-title"><span class="emoji">🎨</span> Draw together</h2>
+      <div class="swatches" id="swatches"></div>
+      <div class="brush-row">
+        <span style="font-size:12px; color:var(--ink-soft); font-weight:600;">Brush</span>
+        <input type="range" id="brushSize" min="2" max="28" value="6">
+        <div class="brush-dot-preview" id="brushPreview"></div>
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="board"></canvas>
+      </div>
+      <div class="canvas-tools">
+        <button class="btn btn-ghost" onclick="setEraser()" id="eraserBtn">🧽 Eraser</button>
+        <button class="btn btn-ghost" onclick="clearBoard(true)">🗑️ Clear</button>
+      </div>
+      <div class="canvas-tools" style="margin-top:10px;">
+        <button class="btn btn-primary btn-block" onclick="sendSnapshot()">💗 Send to their canvas</button>
+      </div>
+    </div>
+
+    <!-- Love notes -->
+    <div class="card fade-in">
+      <h2 class="section-title"><span class="emoji">📌</span> Love notes</h2>
+      <div class="pinned-note placeholder" id="pinnedNote">
+        <span class="pin">📍</span>
+        <div>
+          <p id="pinnedNoteText">Nothing pinned yet — send the first one.</p>
+          <span class="meta" id="pinnedNoteMeta"></span>
+        </div>
+      </div>
+      <textarea id="noteInput" rows="2" maxlength="240" placeholder="Type something sweet…"></textarea>
+      <button class="btn btn-primary btn-block" style="margin-top:10px" onclick="sendNote()">💌 Send love note</button>
+    </div>
+
+    <!-- Distance -->
+    <div class="card fade-in">
+      <h2 class="section-title"><span class="emoji">📍</span> Distance between you</h2>
+      <div class="distance-row">
+        <div>
+          <div class="distance-value" id="distanceValue">— km</div>
+          <div class="distance-caption" id="distanceCaption">Turn on location to measure the miles.</div>
+        </div>
+        <button class="toggle" id="locToggle" onclick="toggleLocation()"></button>
+      </div>
+    </div>
+
+    <!-- Notifications -->
+    <div class="card fade-in">
+      <h2 class="section-title"><span class="emoji">🔔</span> Notifications</h2>
+      <div class="notif-row">
+        <span class="notif-copy" id="notifCopy">Get notified when a doodle or note arrives.</span>
+        <button class="btn btn-soft btn-sm" id="notifBtn" onclick="enableNotifications()">Enable</button>
+      </div>
+    </div>
+
+    <footer>Room <b id="footerRoom">—</b> · made for the two of you 🧡</footer>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* =========================================================================================
+   THREAD — single file PWA
+   Sections: 0) service worker  1) state  2) connect/peer  3) toast/notifications
+   4) drawing canvas + sync  5) love notes  6) distance/geolocation  7) confetti  8) init
+   ========================================================================================= */
+
+/* ---------------------------- 0. SERVICE WORKER (via Blob URL) ---------------------------- */
+(function registerSW(){
+  if(!('serviceWorker' in navigator)) return;
+  var swSource = "" +
+    "const CACHE='thread-shell-v1';" +
+    "self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.add(self.location.origin))); });" +
+    "self.addEventListener('activate', e => { self.clients.claim(); });" +
+    "self.addEventListener('fetch', e => {" +
+    "  if(e.request.method !== 'GET') return;" +
+    "  e.respondWith(" +
+    "    fetch(e.request).then(res => {" +
+    "      const copy = res.clone();" +
+    "      caches.open(CACHE).then(c => c.put(e.request, copy)).catch(()=>{});" +
+    "      return res;" +
+    "    }).catch(() => caches.match(e.request).then(r => r || caches.match(self.registration.scope)))" +
+    "  );" +
+    "});";
+  try{
+    var blob = new Blob([swSource], {type:'application/javascript'});
+    var swUrl = URL.createObjectURL(blob);
+    navigator.serviceWorker.register(swUrl).catch(function(err){ console.warn('SW registration failed', err); });
+  }catch(err){ console.warn('SW setup failed', err); }
+})();
+
+/* ---------------------------- 1. STATE ---------------------------- */
+var peer = null, conn = null, isHost = false, roomCode = '', connected = false;
+var myLoc = null, partnerLoc = null, watchId = null;
+
+/* ---------------------------- toast ---------------------------- */
+var toastEl = document.getElementById('toast');
+var toastTimer = null;
+function toast(msg, ms){
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ toastEl.classList.remove('show'); }, ms || 2600);
+}
+
+/* ---------------------------- tabs ---------------------------- */
+function switchTab(which){
+  var isCreate = which === 'create';
+  document.getElementById('tabCreate').classList.toggle('active', isCreate);
+  document.getElementById('tabJoin').classList.toggle('active', !isCreate);
+  document.getElementById('createPane').classList.toggle('hidden', !isCreate);
+  document.getElementById('joinPane').classList.toggle('hidden', isCreate);
+}
+
+/* ---------------------------- 2. CONNECT / PEER ---------------------------- */
+var PEER_PREFIX = 'thread-room-';
+
+function randomCode(){
+  var letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I/O to avoid confusion
+  var code = '';
+  for(var i=0;i<4;i++) code += letters[Math.floor(Math.random()*letters.length)];
+  return code;
+}
+
+function setStatus(state){ // 'offline' | 'connecting' | 'online'
+  var pill = document.getElementById('statusPill');
+  var text = document.getElementById('statusText');
+  var threadWrap = document.getElementById('threadWrap');
+  pill.classList.remove('on','off');
+  if(state === 'online'){
+    pill.classList.add('on'); text.textContent = 'Connected ❤️';
+    threadWrap.classList.remove('idle');
+    document.getElementById('brandSub').textContent = 'live in room ' + roomCode;
+  } else if(state === 'connecting'){
+    pill.classList.add('off'); text.textContent = 'Connecting…';
+    threadWrap.classList.add('idle');
+    document.getElementById('brandSub').textContent = 'linking up…';
+  } else {
+    pill.classList.add('off'); text.textContent = 'Offline';
+    threadWrap.classList.add('idle');
+    document.getElementById('brandSub').textContent = 'not connected yet';
+  }
+}
+
+function generateRoom(){
+  roomCode = randomCode();
+  isHost = true;
+  document.getElementById('myRoomCode').textContent = roomCode.split('').join(' ');
+  document.getElementById('copyBtn').classList.remove('hidden');
+  document.getElementById('createHint').textContent = 'Share this code with your person…';
+  document.getElementById('connectionMsg').textContent = 'Waiting for them to join…';
+  setStatus('connecting');
+  startPeer(PEER_PREFIX + roomCode, true);
+}
+
+function copyRoomCode(){
+  if(!roomCode) return;
+  var done = function(){ toast('Code copied ✨'); };
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(roomCode).then(done).catch(function(){
+      toast('Code: ' + roomCode);
+    });
+  } else {
+    toast('Code: ' + roomCode);
+  }
+}
+
+function joinRoom(){
+  var input = document.getElementById('joinInput');
+  var code = (input.value || '').trim().toUpperCase();
+  if(code.length !== 4){
+    toast('Enter the 4-letter code your partner sent you');
+    return;
+  }
+  roomCode = code;
+  isHost = false;
+  document.getElementById('connectionMsg').textContent = 'Connecting to room ' + roomCode + '…';
+  setStatus('connecting');
+  startPeer(null, false);
+}
+
+function startPeer(hostId, asHost){
+  try{
+    peer = hostId ? new Peer(hostId) : new Peer();
+  }catch(err){
+    toast('Could not start the connection. Try again.');
+    return;
+  }
+
+  peer.on('open', function(){
+    if(asHost){
+      peer.on('connection', function(c){
+        conn = c;
+        wireConnection();
+      });
+    } else {
+      conn = peer.connect(PEER_PREFIX + roomCode, { reliable:true });
+      wireConnection();
+    }
+  });
+
+  peer.on('error', function(err){
+    console.warn('peer error', err);
+    if(err && err.type === 'peer-unavailable'){
+      toast("That room doesn't seem to exist yet. Double-check the code.");
+      setStatus('offline');
+    } else if(err && err.type === 'unavailable-id'){
+      // room code taken - regenerate for host
+      if(asHost){ toast('That code just got taken — generating a new one…'); generateRoom(); }
+    } else {
+      toast("Connection hiccup — we'll keep trying.");
+    }
+  });
+
+  peer.on('disconnected', function(){
+    setStatus('connecting');
+    try{ peer.reconnect(); }catch(e){}
+  });
+}
+
+function wireConnection(){
+  conn.on('open', function(){
+    connected = true;
+    setStatus('online');
+    document.getElementById('connectScreen').classList.add('hidden');
+    document.getElementById('mainApp').classList.remove('hidden');
+    document.getElementById('footerRoom').textContent = roomCode;
+    toast("You're connected ❤️");
+    send({ type:'hello' });
+  });
+  conn.on('data', handleData);
+  conn.on('close', function(){
+    connected = false;
+    setStatus('offline');
+    toast('Your partner disconnected. Reopen the app to reconnect.');
+  });
+  conn.on('error', function(err){
+    console.warn('conn error', err);
+  });
+}
+
+function send(payload){
+  if(conn && conn.open){
+    try{ conn.send(payload); }catch(e){ console.warn('send failed', e); }
+  }
+}
+
+function handleData(data){
+  if(!data || !data.type) return;
+  switch(data.type){
+    case 'hello':
+      break;
+    case 'draw':
+      drawSegment(data.x0, data.y0, data.x1, data.y1, data.color, data.size, data.erase, false);
+      break;
+    case 'clear':
+      clearBoard(false);
+      break;
+    case 'snapshot':
+      applySnapshot(data.dataUrl);
+      notifyIncoming('New doodle from your love! 💌', 'They just sent you a little drawing.');
+      burstHearts();
+      break;
+    case 'note':
+      showPinnedNote(data.text, true);
+      notifyIncoming('A love note arrived 💌', data.text);
+      burstHearts();
+      break;
+    case 'loc':
+      partnerLoc = { lat:data.lat, lng:data.lng };
+      updateDistance();
+      break;
+  }
+}
+
+/* ---------------------------- 3. NOTIFICATIONS ---------------------------- */
+function enableNotifications(){
+  if(!('Notification' in window)){
+    toast('Notifications are not supported on this browser.');
+    return;
+  }
+  Notification.requestPermission().then(function(perm){
+    var btn = document.getElementById('notifBtn');
+    if(perm === 'granted'){
+      btn.textContent = 'Enabled ✓';
+      btn.disabled = true;
+      document.getElementById('notifCopy').textContent = "You'll hear a little ping when they reach out.";
+      toast('Notifications on 🔔');
+    } else {
+      toast('Notifications stayed off — you can change this later in browser settings.');
+    }
+  });
+}
+
+function notifyIncoming(title, body){
+  if('Notification' in window && Notification.permission === 'granted'){
+    try{
+      var n = new Notification(title, {
+        body: body,
+        icon: window.__threadIconURI,
+        badge: window.__threadIconURI,
+        tag: 'thread-update',
+        renotify: true
+      });
+      setTimeout(function(){ n.close(); }, 8000);
+    }catch(e){ console.warn('notification failed', e); }
+  }
+}
+
+/* ---------------------------- 4. DRAWING CANVAS + SYNC ---------------------------- */
+var canvas = document.getElementById('board');
+var ctx = canvas.getContext('2d');
+var drawing = false;
+var last = null;
+var currentColor = '#3B2545';
+var currentSize = 6;
+var erasing = false;
+
+var PALETTE = ['#3B2545','#FF6F91','#FFB07C','#FFD166','#63C9A0','#7FB6E8','#C9A6E8','#FF8FA3','#FFFFFF'];
+
+function buildSwatches(){
+  var wrap = document.getElementById('swatches');
+  PALETTE.forEach(function(color, i){
+    var el = document.createElement('div');
+    el.className = 'swatch' + (i === 0 ? ' active' : '');
+    el.style.background = color;
+    if(color === '#FFFFFF') el.style.border = '2px solid rgba(59,37,69,.25)';
+    el.onclick = function(){
+      document.querySelectorAll('.swatch').forEach(function(s){ s.classList.remove('active'); });
+      el.classList.add('active');
+      currentColor = color;
+      erasing = false;
+      document.getElementById('eraserBtn').classList.remove('btn-primary');
+      document.getElementById('eraserBtn').classList.add('btn-ghost');
+      updateBrushPreview();
+    };
+    wrap.appendChild(el);
+  });
+}
+buildSwatches();
+
+function updateBrushPreview(){
+  var preview = document.getElementById('brushPreview');
+  preview.style.background = erasing ? '#fff' : currentColor;
+  preview.style.border = erasing ? '2px solid rgba(59,37,69,.3)' : 'none';
+  var scale = 0.5 + (currentSize/28)*0.9;
+  preview.style.transform = 'scale(' + scale.toFixed(2) + ')';
+}
+
+document.getElementById('brushSize').addEventListener('input', function(e){
+  currentSize = parseInt(e.target.value, 10);
+  updateBrushPreview();
+});
+
+function setEraser(){
+  erasing = !erasing;
+  var btn = document.getElementById('eraserBtn');
+  btn.classList.toggle('btn-primary', erasing);
+  btn.classList.toggle('btn-ghost', !erasing);
+  updateBrushPreview();
+}
+
+function resizeCanvas(){
+  var rect = canvas.getBoundingClientRect();
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var prev = document.createElement('canvas');
+  prev.width = canvas.width; prev.height = canvas.height;
+  var pctx = prev.getContext('2d');
+  if(canvas.width && canvas.height) pctx.drawImage(canvas, 0, 0);
+
+  canvas.width = Math.max(1, Math.round(rect.width * dpr));
+  canvas.height = Math.max(1, Math.round(rect.height * dpr));
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if(prev.width && prev.height){
+    ctx.drawImage(prev, 0, 0, prev.width, prev.height, 0, 0, rect.width, rect.height);
+  } else {
+    ctx.fillStyle = '#fffdfa';
+    ctx.fillRect(0,0,rect.width, rect.height);
+  }
+}
+window.addEventListener('resize', resizeCanvas);
+setTimeout(resizeCanvas, 0);
+
+function getPos(evt){
+  var rect = canvas.getBoundingClientRect();
+  var x = (evt.clientX - rect.left);
+  var y = (evt.clientY - rect.top);
+  return { x:x, y:y };
+}
+
+function drawSegment(x0,y0,x1,y1,color,size,erase,isLocal){
+  ctx.save();
+  ctx.globalCompositeOperation = erase ? 'destination-out' : 'source-over';
+  ctx.strokeStyle = erase ? 'rgba(0,0,0,1)' : color;
+  ctx.lineWidth = size;
+  ctx.beginPath();
+  ctx.moveTo(x0,y0);
+  ctx.lineTo(x1,y1);
+  ctx.stroke();
+  ctx.restore();
+
+  if(!isLocal){ sparkleAt(x1, y1, erase ? '#cbd5c9' : color); }
+}
+
+function sparkleAt(x,y,color){
+  var rect = canvas.getBoundingClientRect();
+  var dot = document.createElement('div');
+  dot.style.position = 'absolute';
+  dot.style.left = (rect.left + x - 4) + 'px';
+  dot.style.top = (rect.top + y - 4) + 'px';
+  dot.style.width = '8px'; dot.style.height = '8px';
+  dot.style.borderRadius = '50%';
+  dot.style.background = color;
+  dot.style.opacity = '.9';
+  dot.style.pointerEvents = 'none';
+  dot.style.zIndex = 40;
+  dot.style.transition = 'transform .4s ease, opacity .4s ease';
+  document.body.appendChild(dot);
+  requestAnimationFrame(function(){
+    dot.style.transform = 'scale(2.4)';
+    dot.style.opacity = '0';
+  });
+  setTimeout(function(){ dot.remove(); }, 450);
+}
+
+function pointerDown(evt){
+  evt.preventDefault();
+  drawing = true;
+  canvas.setPointerCapture && evt.pointerId != null && canvas.setPointerCapture(evt.pointerId);
+  last = getPos(evt);
+}
+function pointerMove(evt){
+  if(!drawing) return;
+  evt.preventDefault();
+  var pos = getPos(evt);
+  var color = currentColor, size = currentSize, erase = erasing;
+  drawSegment(last.x, last.y, pos.x, pos.y, color, size, erase, true);
+  send({ type:'draw', x0:last.x, y0:last.y, x1:pos.x, y1:pos.y, color:color, size:size, erase:erase });
+  last = pos;
+}
+function pointerUp(evt){
+  drawing = false;
+  last = null;
+}
+
+canvas.addEventListener('pointerdown', pointerDown);
+canvas.addEventListener('pointermove', pointerMove);
+window.addEventListener('pointerup', pointerUp);
+window.addEventListener('pointercancel', pointerUp);
+// belt-and-suspenders: block touch scroll/pull-to-refresh while drawing on this element
+canvas.addEventListener('touchstart', function(e){ e.preventDefault(); }, { passive:false });
+canvas.addEventListener('touchmove', function(e){ e.preventDefault(); }, { passive:false });
+document.body.addEventListener('touchmove', function(e){
+  if(drawing) e.preventDefault();
+}, { passive:false });
+
+function clearBoard(broadcast){
+  var rect = canvas.getBoundingClientRect();
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#fffdfa';
+  ctx.fillRect(0,0,rect.width, rect.height);
+  ctx.restore();
+  if(broadcast){ send({ type:'clear' }); toast('Canvas cleared'); }
+}
+
+function sendSnapshot(){
+  var dataUrl = canvas.toDataURL('image/png');
+  send({ type:'snapshot', dataUrl:dataUrl });
+  burstHearts();
+  toast('Sent to their canvas 💗');
+}
+
+function applySnapshot(dataUrl){
+  var img = new Image();
+  img.onload = function(){
+    var rect = canvas.getBoundingClientRect();
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(img, 0, 0, rect.width, rect.height);
+    ctx.restore();
+  };
+  img.src = dataUrl;
+}
+
+updateBrushPreview();
+
+/* ---------------------------- 5. LOVE NOTES ---------------------------- */
+function sendNote(){
+  var input = document.getElementById('noteInput');
+  var text = input.value.trim();
+  if(!text){ toast('Write something first 💭'); return; }
+  send({ type:'note', text:text });
+  showPinnedNote(text, false);
+  input.value = '';
+  burstHearts();
+  toast('Love note sent 💌');
+}
+
+function showPinnedNote(text, fromPartner){
+  var noteEl = document.getElementById('pinnedNote');
+  var textEl = document.getElementById('pinnedNoteText');
+  var metaEl = document.getElementById('pinnedNoteMeta');
+  noteEl.classList.remove('placeholder');
+  textEl.textContent = text;
+  var now = new Date();
+  var time = now.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
+  metaEl.textContent = (fromPartner ? 'from them · ' : 'from you · ') + time;
+  noteEl.style.animation = 'none';
+  requestAnimationFrame(function(){ noteEl.style.animation = 'fadeIn .4s ease'; });
+}
+
+/* ---------------------------- 6. DISTANCE / GEOLOCATION ---------------------------- */
+function haversineKm(lat1, lon1, lat2, lon2){
+  var R = 6371;
+  var dLat = (lat2 - lat1) * Math.PI/180;
+  var dLon = (lon2 - lon1) * Math.PI/180;
+  var a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+          Math.cos(lat1*Math.PI/180) * Math.cos(lat2*Math.PI/180) *
+          Math.sin(dLon/2) * Math.sin(dLon/2);
+  var c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  return R * c;
+}
+
+function updateDistance(){
+  var valueEl = document.getElementById('distanceValue');
+  var captionEl = document.getElementById('distanceCaption');
+  if(myLoc && partnerLoc){
+    var km = haversineKm(myLoc.lat, myLoc.lng, partnerLoc.lat, partnerLoc.lng);
+    var display = km < 1 ? Math.round(km*1000) + ' m' : Math.round(km).toLocaleString() + ' km';
+    valueEl.textContent = display + ' apart';
+    captionEl.textContent = 'but closer in heart ✨';
+  } else if(myLoc && !partnerLoc){
+    valueEl.textContent = 'waiting…';
+    captionEl.textContent = 'your location is on — waiting on theirs.';
+  } else {
+    valueEl.textContent = '— km';
+    captionEl.textContent = 'Turn on location to measure the miles.';
+  }
+}
+
+function toggleLocation(){
+  var btn = document.getElementById('locToggle');
+  var isOn = btn.classList.contains('on');
+  if(isOn){
+    btn.classList.remove('on');
+    if(watchId !== null){ navigator.geolocation.clearWatch(watchId); watchId = null; }
+    myLoc = null;
+    updateDistance();
+    toast('Location sharing off');
+    return;
+  }
+  if(!('geolocation' in navigator)){
+    toast('Geolocation is not available on this device.');
+    return;
+  }
+  btn.classList.add('on');
+  watchId = navigator.geolocation.watchPosition(function(pos){
+    myLoc = { lat:pos.coords.latitude, lng:pos.coords.longitude };
+    send({ type:'loc', lat:myLoc.lat, lng:myLoc.lng });
+    updateDistance();
+  }, function(err){
+    console.warn('geo error', err);
+    toast('Could not get your location — check permissions.');
+    btn.classList.remove('on');
+  }, { enableHighAccuracy:true, maximumAge:15000, timeout:10000 });
+  toast('Sharing your location 📍');
+}
+
+/* ---------------------------- 7. CONFETTI HEART BURST ---------------------------- */
+function burstHearts(){
+  if(typeof confetti !== 'function') return;
+  var defaults = { spread: 70, ticks: 90, gravity: 0.7, decay: 0.92, startVelocity: 24, colors: ['#FF6F91','#FFB07C','#FF8FA3','#C9A6E8'] };
+  try{
+    var heart = confetti.shapeFromText ? confetti.shapeFromText({ text: '❤️', scalar: 2.4 }) : null;
+    confetti(Object.assign({}, defaults, {
+      particleCount: 26,
+      origin: { y: 0.7 },
+      shapes: heart ? [heart] : ['circle'],
+      scalar: heart ? 1 : 0.9
+    }));
+  }catch(e){
+    confetti(Object.assign({}, defaults, { particleCount: 26, origin: { y: 0.7 } }));
+  }
+}
+
+/* ---------------------------- 8. INIT ---------------------------- */
+document.getElementById('joinInput').addEventListener('input', function(e){
+  e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g,'').slice(0,4);
+});
+document.getElementById('joinInput').addEventListener('keydown', function(e){
+  if(e.key === 'Enter') joinRoom();
+});
+
+setStatus('offline');
+</script>
+</body>
+</html>
